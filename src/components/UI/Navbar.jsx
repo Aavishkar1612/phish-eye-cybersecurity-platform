@@ -1,53 +1,119 @@
 import React from "react";
-import { Link } from "react-router-dom";
+import {
+  Link,
+  NavLink,
+} from "react-router-dom";
 
 const Navbar = () => {
+  const navLinkClass = ({
+    isActive,
+  }) =>
+    `nav-link px-3 rounded-3 fw-medium ${
+      isActive
+        ? "bg-success text-dark"
+        : "text-light"
+    }`;
+
   return (
-    <nav className="navbar navbar-expand-lg navbar-dark bg-black border-bottom border-secondary">
+    <nav
+      className="navbar navbar-expand-lg navbar-dark border-bottom border-secondary sticky-top"
+      style={{
+        background:
+          "rgba(0, 0, 0, 0.9)",
+        backdropFilter:
+          "blur(10px)",
+        zIndex: 1000,
+      }}
+    >
       <div className="container">
-        <Link className="navbar-brand fw-bold text-success" to="/">
-          PhishEye 🔐
+        {/* Brand */}
+        <Link
+          className="navbar-brand fw-bold text-success d-flex align-items-center gap-2"
+          to="/"
+        >
+          <span>🔐</span>
+          <span>PhishEye</span>
         </Link>
 
+        {/* Mobile Toggle */}
         <button
-          className="navbar-toggler"
+          className="navbar-toggler border-secondary"
           type="button"
           data-bs-toggle="collapse"
           data-bs-target="#navbarNav"
+          aria-controls="navbarNav"
+          aria-expanded="false"
+          aria-label="Toggle navigation"
         >
-          <span className="navbar-toggler-icon"></span>
+          <span className="navbar-toggler-icon" />
         </button>
 
-        <div className="collapse navbar-collapse" id="navbarNav">
-          <ul className="navbar-nav ms-auto">
+        {/* Menu */}
+        <div
+          className="collapse navbar-collapse"
+          id="navbarNav"
+        >
+          <ul className="navbar-nav ms-auto align-items-lg-center gap-lg-2 mt-3 mt-lg-0">
             <li className="nav-item">
-              <Link className="nav-link" to="/">
+              <NavLink
+                to="/"
+                className={
+                  navLinkClass
+                }
+              >
                 Dashboard
-              </Link>
+              </NavLink>
             </li>
 
             <li className="nav-item">
-              <Link className="nav-link" to="/analyzer">
+              <NavLink
+                to="/analyzer"
+                className={
+                  navLinkClass
+                }
+              >
                 Analyzer
-              </Link>
+              </NavLink>
             </li>
 
             <li className="nav-item">
-              <Link className="nav-link" to="/simulation">
+              <NavLink
+                to="/simulation"
+                className={
+                  navLinkClass
+                }
+              >
                 Simulation
-              </Link>
+              </NavLink>
             </li>
 
             <li className="nav-item">
-              <Link className="nav-link" to="/training">
+              <NavLink
+                to="/training"
+                className={
+                  navLinkClass
+                }
+              >
                 Training
-              </Link>
+              </NavLink>
             </li>
 
             <li className="nav-item">
-              <Link className="nav-link" to="/profile">
+              <NavLink
+                to="/profile"
+                className={
+                  navLinkClass
+                }
+              >
                 Profile
-              </Link>
+              </NavLink>
+            </li>
+
+            {/* Live Status */}
+            <li className="nav-item ms-lg-3">
+              <span className="badge bg-danger px-3 py-2 rounded-pill">
+                ● Threats Live
+              </span>
             </li>
           </ul>
         </div>
