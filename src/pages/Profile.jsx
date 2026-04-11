@@ -1,113 +1,150 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { motion } from "framer-motion";
+import Skeleton from "react-loading-skeleton";
+import "react-loading-skeleton/dist/skeleton.css";
+import { useDropzone } from "react-dropzone";
+
 import Card from "../components/UI/Card";
 import Button from "../components/UI/Button";
+
+import {
+  getProfile,
+  updateProfile,
+} from "../services/profileService";
 
 const Profile = () => {
   const navigate = useNavigate();
 
   const [user, setUser] = useState(null);
-  const [isEditing, setIsEditing] =
-    useState(false);
-  const [loading, setLoading] =
-    useState(true);
-  const [toast, setToast] = useState("");
+  const [formData, setFormData] = useState(null);
 
-  const [activityHistory] = useState([
-    "Scanned suspicious banking email",
-    "Completed medium training quiz",
-    "Detected unsafe login URL",
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [isEditing, setIsEditing] = useState(false);
+  const [saving, setSaving] = useState(false);
+
+  const [score, setScore] = useState(0);
+  const [toast, setToast] = useState({ msg: "", type: "" });
+
+  const [activity] = useState([
+    { text: "Detected phishing email", type: "danger", time: "2h ago" },
+    { text: "Completed training", type: "success", time: "1d ago" },
+    { text: "Unsafe login blocked", type: "warning", time: "2d ago" },
   ]);
 
-  // Simulated API + Auth fetch
+  // 🔥 Load profile (handles service structure)
   useEffect(() => {
-    const fetchProfile = async () => {
+    const load = async () => {
       setLoading(true);
+      setError("");
 
-      setTimeout(() => {
-        setUser({
-          name: "Aavishkar Bhosale",
-          email: "aavishkar@example.com",
-          role: "Security Analyst",
-          level: "Intermediate",
-          trainingsCompleted: 8,
-          threatsDetected: 27,
-          riskAwarenessScore: 86,
-          lastLogin: "Today, 5:30 PM",
-          avatar:
-            "https://ui-avatars.com/api/?name=Aavishkar+Bhosale",
-          twoFA: true,
-          loginAlerts: true,
-        });
+      const res = await getProfile();
 
+      if (!res.success) {
+        setError(res.error || "Failed to load profile");
         setLoading(false);
-      }, 1000);
+        return;
+      }
+
+      setUser(res.data);
+      setFormData(res.data);
+      setLoading(false);
     };
 
-    fetchProfile();
+    load();
   }, []);
 
-  const getSecurityBadge = (score) => {
-    if (score >= 80) return "Excellent";
-    if (score >= 60) return "Good";
-    return "Needs Improvement";
+  // 🔥 Score animation
+  useEffect(() => {
+    if (!user) return;
+
+    let i = 0;
+    const interval = setInterval(() => {
+      i += 2;
+      if (i >= user.riskAwarenessScore) {
+        i = user.riskAwarenessScore;
+        clearInterval(interval);
+      }
+      setScore(i);
+    }, 15);
+
+    return () => clearInterval(interval);
+  }, [user]);
+
+  const showToast = (msg, type = "info") => {
+    setToast({ msg, type });
+    setTimeout(() => setToast({ msg: "", type: "" }), 2500);
   };
 
+  // 🔥 Unified input handler
   const handleChange = (e) => {
-    const { name, value, type, checked } =
-      e.target;
+    const { name, value, type, checked } = e.target;
 
-    setUser((prev) => ({
+    setFormData((prev) => ({
       ...prev,
-      [name]:
-        type === "checkbox"
-          ? checked
-          : isNaN(value)
-          ? value
-          : Number(value),
+      [name]: type === "checkbox" ? checked : value,
     }));
   };
 
-  const handleSave = () => {
-    if (!user.name || !user.email) {
-      setToast(
-        "❌ Name and email are required"
-      );
-      return;
-    }
+  // 🔥 Optimistic save with rollback
+  const handleSave = async () => {
+    const prev = user;
 
+    setSaving(true);
+    setUser(formData);
     setIsEditing(false);
-    setToast(
-      "✅ Profile updated successfully"
-    );
+    showToast("Saved instantly ⚡", "success");
 
-    setTimeout(() => setToast(""), 2500);
-  };
+    const res = await updateProfile(formData);
 
-  const handleAvatarUpload = (e) => {
-    const file = e.target.files[0];
-
-    if (file) {
-      const imageUrl =
-        URL.createObjectURL(file);
-
-      setUser((prev) => ({
-        ...prev,
-        avatar: imageUrl,
-      }));
-
-      setToast(
-        "✅ Profile picture updated"
-      );
-
-      setTimeout(() => setToast(""), 2500);
+    if (!res.success) {
+      setUser(prev);
+      showToast(res.error || "Failed to save", "danger");
     }
+
+    setSaving(false);
   };
 
+  // 🔥 Dropzone avatar (with cleanup)
+  const onDrop = (files) => {
+    const file = files[0];
+    if (!file) return;
+
+    const preview = URL.createObjectURL(file);
+
+    setFormData((prev) => ({
+      ...prev,
+      avatar: preview,
+    }));
+
+    showToast("Avatar updated", "success");
+  };
+
+  const { getRootProps, getInputProps } = useDropzone({ onDrop });
+
+  // 🔥 Smart insights
+  const insights = [];
+  if (!formData?.twoFA) insights.push("Enable 2FA to boost score +10 🔐");
+  if (formData?.trainingsCompleted < 10)
+    insights.push("Complete training to reach Excellent 🚀");
+
+  // 🔥 Loading UI
   if (loading) {
     return (
+      <div className="container py-4 text-center">
+        <Skeleton height={120} width={120} circle />
+        <Skeleton height={30} className="mt-3" />
+        <Skeleton count={5} />
+      </div>
+    );
+  }
+
+  // 🔥 Error UI
+  if (error) {
+    return (
       <div className="container py-4">
-        Loading profile...
+        <div className="alert alert-danger">{error}</div>
       </div>
     );
   }
@@ -115,234 +152,145 @@ const Profile = () => {
   return (
     <div className="container py-4">
       {/* Toast */}
-      {toast && (
-        <div className="alert alert-info">
-          {toast}
+      {toast.msg && (
+        <div className={`alert alert-${toast.type}`}>
+          {toast.msg}
         </div>
       )}
 
-      {/* Header */}
-      <div className="mb-4 d-flex justify-content-between align-items-center flex-wrap gap-2">
-        <div>
-          <h2 className="text-accent fw-bold">
-            👤 Security Profile
-          </h2>
-          <p>
-            Monitor and update your
-            security profile.
-          </p>
-        </div>
+      {/* HEADER */}
+      <div className="d-flex justify-content-between mb-4">
+        <h2 className="fw-bold">👤 Security Profile</h2>
 
         <Button
-          text={
-            isEditing
-              ? "Cancel"
-              : "Edit Profile"
-          }
-          variant={
-            isEditing
-              ? "secondary"
-              : "warning"
-          }
-          onClick={() =>
-            setIsEditing(!isEditing)
-          }
+          text={isEditing ? "Cancel" : "Edit"}
+          variant={isEditing ? "secondary" : "warning"}
+          onClick={() => setIsEditing(!isEditing)}
         />
       </div>
 
-      {/* Avatar */}
-      <div className="mb-4 text-center">
-        <img
-          src={user.avatar}
-          alt="avatar"
-          className="rounded-circle"
-          width="120"
-          height="120"
-        />
+      {/* AVATAR */}
+      <motion.div
+        initial={{ opacity: 0, y: -20 }}
+        animate={{ opacity: 1, y: 0 }}
+        className="text-center mb-4"
+      >
+        <div {...getRootProps()} style={{ cursor: "pointer" }}>
+          <input {...getInputProps()} />
 
-        {isEditing && (
-          <div className="mt-2">
-            <input
-              type="file"
-              className="form-control"
-              accept="image/*"
-              onChange={
-                handleAvatarUpload
-              }
-            />
-          </div>
-        )}
-      </div>
+          <img
+            src={formData.avatar}
+            alt="avatar"
+            className="rounded-circle shadow"
+            width="120"
+          />
 
-      {/* Main Grid */}
+          {isEditing && (
+            <p className="text-muted mt-2">
+              Drag & drop or click to change
+            </p>
+          )}
+        </div>
+      </motion.div>
+
       <div className="row g-4">
-        {/* User Info */}
+        {/* USER INFO */}
         <div className="col-lg-6">
-          <Card title="User Information">
-            {[
-              "name",
-              "email",
-              "role",
-              "level",
-              "lastLogin",
-            ].map((field) => (
-              <div
-                className="mb-3"
-                key={field}
-              >
-                <label className="form-label text-capitalize">
-                  {field}
-                </label>
-
-                {isEditing ? (
-                  <input
-                    type="text"
-                    className="form-control"
-                    name={field}
-                    value={user[field]}
-                    onChange={
-                      handleChange
-                    }
-                  />
-                ) : (
-                  <p>
-                    <strong>
-                      {field}:
-                    </strong>{" "}
-                    {user[field]}
-                  </p>
-                )}
-              </div>
-            ))}
-          </Card>
+          <motion.div initial={{ x: -40 }} animate={{ x: 0 }}>
+            <Card title="User Info">
+              {["name", "email", "role"].map((f) => (
+                <input
+                  key={f}
+                  name={f}
+                  className="form-control mb-2"
+                  value={formData[f]}
+                  disabled={!isEditing}
+                  onChange={handleChange}
+                />
+              ))}
+            </Card>
+          </motion.div>
         </div>
 
-        {/* Security */}
+        {/* SECURITY */}
         <div className="col-lg-6">
-          <Card title="Security Settings">
-            <p>
-              <strong>
-                Awareness Score:
-              </strong>{" "}
-              {
-                user.riskAwarenessScore
-              }
-              %
-            </p>
+          <motion.div initial={{ x: 40 }} animate={{ x: 0 }}>
+            <Card title="Security">
+              <p className="fw-bold">Score: {score}%</p>
 
-            <p>
-              <strong>
-                Status:
-              </strong>{" "}
-              {
-                getSecurityBadge(
-                  user.riskAwarenessScore
-                )
-              }
-            </p>
-
-            <div className="progress mt-3">
-              <div
-                className="progress-bar bg-success"
-                style={{
-                  width: `${user.riskAwarenessScore}%`,
-                }}
-              >
-                {
-                  user.riskAwarenessScore
-                }
-                %
-              </div>
-            </div>
-
-            <div className="form-check form-switch mt-4">
-              <input
-                type="checkbox"
-                className="form-check-input"
-                name="twoFA"
-                checked={user.twoFA}
-                onChange={
-                  handleChange
-                }
-              />
-              <label>
-                Enable 2FA
-              </label>
-            </div>
-
-            <div className="form-check form-switch">
-              <input
-                type="checkbox"
-                className="form-check-input"
-                name="loginAlerts"
-                checked={
-                  user.loginAlerts
-                }
-                onChange={
-                  handleChange
-                }
-              />
-              <label>
-                Login Alerts
-              </label>
-            </div>
-
-            {isEditing && (
-              <div className="mt-3">
-                <Button
-                  text="Save Changes"
-                  onClick={
-                    handleSave
-                  }
+              <div className="progress">
+                <motion.div
+                  className="progress-bar bg-success"
+                  animate={{ width: `${score}%` }}
                 />
               </div>
-            )}
-          </Card>
+
+              <div className="form-check mt-3">
+                <input
+                  type="checkbox"
+                  name="twoFA"
+                  checked={formData.twoFA}
+                  disabled={!isEditing}
+                  onChange={handleChange}
+                />
+                <label className="ms-2">Enable 2FA</label>
+              </div>
+
+              {isEditing && (
+                <Button
+                  text={saving ? "Saving..." : "Save Changes"}
+                  onClick={handleSave}
+                />
+              )}
+            </Card>
+          </motion.div>
         </div>
       </div>
 
-      {/* Activity History */}
-      <div className="mt-4">
-        <Card title="🕘 Recent Activity">
-          <ul className="mb-0 text-start">
-            {activityHistory.map(
-              (
-                activity,
-                index
-              ) => (
-                <li key={index}>
-                  {activity}
-                </li>
-              )
-            )}
-          </ul>
+      {/* TIMELINE */}
+      <motion.div className="mt-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        <Card title="🕘 Activity Timeline">
+          {activity.map((item, i) => (
+            <div key={i} className="d-flex mb-3">
+              <div
+                style={{
+                  width: 10,
+                  height: 10,
+                  borderRadius: "50%",
+                  background:
+                    item.type === "danger"
+                      ? "red"
+                      : item.type === "success"
+                      ? "green"
+                      : "orange",
+                  marginRight: 10,
+                  marginTop: 6,
+                }}
+              />
+              <div>
+                <div>{item.text}</div>
+                <small className="text-muted">{item.time}</small>
+              </div>
+            </div>
+          ))}
         </Card>
-      </div>
+      </motion.div>
 
-      {/* Quick Actions */}
-      <div className="mt-4">
-        <Card title="⚡ Quick Actions">
-          <div className="d-flex flex-wrap gap-3">
-            <Button
-              text="Go to Training"
-              variant="warning"
-              onClick={() =>
-                navigate(
-                  "/training"
-                )
-              }
-            />
-
-            <Button
-              text="Open Analyzer"
-              onClick={() =>
-                navigate(
-                  "/analyzer"
-                )
-              }
-            />
-          </div>
+      {/* INSIGHTS */}
+      <motion.div className="mt-4" initial={{ opacity: 0 }} animate={{ opacity: 1 }}>
+        <Card title="🧠 Smart Insights">
+          {insights.length === 0 ? (
+            <p>All good 🎉</p>
+          ) : (
+            insights.map((i, idx) => <p key={idx}>👉 {i}</p>)
+          )}
         </Card>
+      </motion.div>
+
+      {/* ACTIONS */}
+      <div className="mt-4 d-flex gap-3">
+        <Button text="Training" onClick={() => navigate("/training")} />
+        <Button text="Analyzer" onClick={() => navigate("/analyzer")} />
       </div>
     </div>
   );
