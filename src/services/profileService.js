@@ -1,13 +1,42 @@
 // services/profileService.js
+import axios from "axios";
 
-// 🔧 Config (easy to switch to real API later)
-const API_BASE_URL = "https://api.example.com"; // replace later
+// 🔧 Config
+const API_BASE_URL = "https://api.example.com";
 const USE_MOCK = true;
+const FAILURE_RATE = 0.1;
 
-// ⏳ Reusable delay (simulates network)
+// ⚡ Axios Instance (ready for auth tokens later)
+const api = axios.create({
+  baseURL: API_BASE_URL,
+  timeout: 5000,
+});
+
+// ⏳ Delay utility
 const delay = (ms) => new Promise((res) => setTimeout(res, ms));
 
-// 🧠 Mock Data (acts like backend DB)
+// 🔁 Retry Wrapper (for real-world resilience)
+const retry = async (fn, retries = 2) => {
+  try {
+    return await fn();
+  } catch (err) {
+    if (retries <= 0) throw err;
+    await delay(500);
+    return retry(fn, retries - 1);
+  }
+};
+
+// 📦 Response Formatter
+const formatResponse = (data, success = true, error = null) => ({
+  success,
+  data,
+  error,
+});
+
+// ❌ Simulate failure
+const simulateFailure = () => Math.random() < FAILURE_RATE;
+
+// 🧠 Mock DB
 let mockProfile = {
   id: "user_001",
   name: "Aavishkar Bhosale",
@@ -25,58 +54,44 @@ let mockProfile = {
   updatedAt: new Date().toISOString(),
 };
 
-// 📦 Standard response formatter
-const formatResponse = (data, success = true, error = null) => ({
-  success,
-  data,
-  error,
-});
+// 🧪 Validation Helpers
+const validateProfile = (data) => {
+  if (!data.name?.trim()) throw new Error("Name is required");
+  if (!data.email?.trim()) throw new Error("Email is required");
 
-// ❌ Simulate random API failure (real-world behavior)
-const simulateFailure = () => Math.random() < 0.1; // 10% failure rate
+  const emailRegex = /^\S+@\S+\.\S+$/;
+  if (!emailRegex.test(data.email)) {
+    throw new Error("Invalid email format");
+  }
+};
 
 // 🔍 Get Profile
 export const getProfile = async () => {
   try {
-    await delay(800 + Math.random() * 500);
+    await delay(700 + Math.random() * 400);
 
-    if (simulateFailure()) {
-      throw new Error("Network error: Failed to fetch profile");
-    }
+    if (simulateFailure()) throw new Error("Network error");
 
     if (USE_MOCK) {
       return formatResponse(mockProfile);
     }
 
-    // 🚀 Real API (future)
-    const res = await fetch(`${API_BASE_URL}/profile`);
-    if (!res.ok) throw new Error("Failed to fetch profile");
-
-    const data = await res.json();
-    return formatResponse(data);
+    const res = await retry(() => api.get("/profile"));
+    return formatResponse(res.data);
   } catch (error) {
-    console.error("getProfile error:", error.message);
-    return formatResponse(null, false, error.message);
+    console.error("getProfile:", error.message);
+    return formatResponse(null, false, error.message || "Something went wrong");
   }
 };
 
 // ✏️ Update Profile
 export const updateProfile = async (updatedData) => {
   try {
-    await delay(1000 + Math.random() * 500);
+    await delay(900);
 
-    if (simulateFailure()) {
-      throw new Error("Server error: Failed to update profile");
-    }
+    if (simulateFailure()) throw new Error("Server error");
 
-    // 🧪 Basic validation (simulate backend validation)
-    if (!updatedData.name || !updatedData.email) {
-      throw new Error("Name and Email are required");
-    }
-
-    if (!/\S+@\S+\.\S+/.test(updatedData.email)) {
-      throw new Error("Invalid email format");
-    }
+    validateProfile(updatedData);
 
     if (USE_MOCK) {
       mockProfile = {
@@ -88,61 +103,77 @@ export const updateProfile = async (updatedData) => {
       return formatResponse(mockProfile);
     }
 
-    // 🚀 Real API (future)
-    const res = await fetch(`${API_BASE_URL}/profile`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(updatedData),
-    });
+    const res = await retry(() =>
+      api.put("/profile", updatedData)
+    );
 
-    if (!res.ok) throw new Error("Update failed");
-
-    const data = await res.json();
-    return formatResponse(data);
+    return formatResponse(res.data);
   } catch (error) {
-    console.error("updateProfile error:", error.message);
+    console.error("updateProfile:", error.message);
     return formatResponse(null, false, error.message);
   }
 };
 
-// 🔐 Toggle Security Settings (extra realistic feature)
+// 🔐 Toggle Security Setting
 export const toggleSecuritySetting = async (key, value) => {
   try {
-    await delay(500);
+    await delay(400);
 
-    if (!["twoFA", "loginAlerts"].includes(key)) {
+    const validKeys = ["twoFA", "loginAlerts"];
+    if (!validKeys.includes(key)) {
       throw new Error("Invalid setting key");
     }
 
-    mockProfile[key] = value;
-    mockProfile.updatedAt = new Date().toISOString();
+    if (USE_MOCK) {
+      mockProfile[key] = value;
+      mockProfile.updatedAt = new Date().toISOString();
+      return formatResponse(mockProfile);
+    }
 
-    return formatResponse(mockProfile);
+    const res = await api.patch("/profile/security", {
+      [key]: value,
+    });
+
+    return formatResponse(res.data);
   } catch (error) {
-    console.error("toggleSecuritySetting error:", error.message);
+    console.error("toggleSecurity:", error.message);
     return formatResponse(null, false, error.message);
   }
 };
 
-// 📊 Get Profile Insights (AI-like feature 😎)
+// 📊 Profile Insights (Smart AI-like logic)
 export const getProfileInsights = async () => {
   try {
-    await delay(600);
+    await delay(500);
 
     const insights = [];
 
     if (!mockProfile.twoFA) {
-      insights.push("Enable 2FA to increase your security score");
+      insights.push({
+        type: "warning",
+        message: "Enable 2FA to boost account security",
+      });
     }
 
     if (mockProfile.riskAwarenessScore < 70) {
-      insights.push("Complete training to improve awareness score");
+      insights.push({
+        type: "info",
+        message: "Complete trainings to improve awareness score",
+      });
     }
 
     if (mockProfile.threatsDetected > 20) {
-      insights.push("High threat activity detected recently");
+      insights.push({
+        type: "danger",
+        message: "High threat activity detected recently",
+      });
+    }
+
+    if (insights.length === 0) {
+      insights.push({
+        type: "success",
+        message: "Your profile security looks strong 💪",
+      });
     }
 
     return formatResponse(insights);
